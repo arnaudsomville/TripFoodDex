@@ -3,15 +3,16 @@ package com.tripfooddex.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -556,6 +557,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TripFoodDexApp() {
     val context = LocalContext.current
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+        }.getOrDefault("?")
+    }
     val prefs = remember { context.getSharedPreferences("tripfooddex", Context.MODE_PRIVATE) }
     val caught = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("caught", emptySet()) ?: emptySet()) } }
     val photos = remember { mutableStateMapOf<String, String>().apply { val j = JSONObject(prefs.getString("photos", "{}") ?: "{}"); j.keys().forEach { k -> put(k, j.optString(k)) } } }
@@ -584,12 +590,22 @@ fun TripFoodDexApp() {
         val path = photoPath
         if (ok && id != null && path != null) savePhoto(id, path)
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val id = photoTarget
         if (uri != null && id != null) {
-            val saved = runCatching { savePickedImage(context, uri, id) }.getOrNull()
-            if (saved != null) savePhoto(id, saved)
-            else Toast.makeText(context, "Could not import photo", Toast.LENGTH_SHORT).show()
+            val result = runCatching { savePickedImage(context, uri, id) }
+            val saved = result.getOrNull()
+            if (saved != null) {
+                savePhoto(id, saved)
+                Toast.makeText(context, "Photo added to your collection", Toast.LENGTH_SHORT).show()
+            } else {
+                val reason = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                Toast.makeText(
+                    context,
+                    if (reason != null) "Could not import photo: $reason" else "Could not import photo",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -613,7 +629,7 @@ fun TripFoodDexApp() {
     ) {
         Box(Modifier.fillMaxSize().background(Navy)) {
             Column(Modifier.fillMaxSize()) {
-                Header(caught.size)
+                Header(caught.size, versionName)
                 if (tab == 0 || tab == 1 || tab == 2) {
                     OutlinedTextField(
                         value = search,
@@ -677,7 +693,7 @@ fun TripFoodDexApp() {
                         }
                     }
                 } else {
-                    StatsScreen(caught, photos)
+                    StatsScreen(caught, photos, versionName)
                 }
             }
             NavigationBar(Modifier.align(Alignment.BottomCenter), tab) { tab = it }
@@ -760,7 +776,7 @@ fun TripFoodDexApp() {
                             OutlinedButton(
                                 onClick = {
                                     photoTarget = food.id
-                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    gallery.launch("image/*")
                                     selected = null
                                 },
                                 modifier = Modifier.weight(1f),
@@ -817,7 +833,7 @@ private fun LocalPhoto(path: String, description: String, modifier: Modifier = M
 }
 
 @Composable
-private fun Header(count: Int) {
+private fun Header(count: Int, versionName: String) {
     Row(
         Modifier.fillMaxWidth().background(TopBar).statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -831,7 +847,7 @@ private fun Header(count: Int) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("TRIPFOODDEX", fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 1.2.sp, color = Color.White)
-            Text("Your food discovery journal", color = Muted, fontSize = 13.sp)
+            Text("Your food discovery journal • v$versionName", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("DEX LV. ${1 + count / 5}", color = Yellow, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
@@ -940,7 +956,7 @@ private fun NavigationBar(modifier: Modifier, tab: Int, onSelect: (Int) -> Unit)
 }
 
 @Composable
-private fun StatsScreen(caught: List<String>, photos: Map<String, String>) {
+private fun StatsScreen(caught: List<String>, photos: Map<String, String>, versionName: String) {
     val countries = foods.map { it.country }.distinct().sorted()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -976,6 +992,13 @@ private fun StatsScreen(caught: List<String>, photos: Map<String, String>) {
         }
         Spacer(Modifier.height(20.dp))
         Text("A good trip leaves crumbs and memories.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "TripFoodDex v$versionName • ${foods.size} specialties • Photos: Wikimedia Commons contributors (credits bundled in app)",
+            color = Muted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
     }
 }
 
@@ -1016,34 +1039,57 @@ private fun decodeSampledBitmap(path: String, maxDim: Int = 1200): Bitmap? {
     return BitmapFactory.decodeFile(path, opts)
 }
 
-private fun savePickedImage(context: Context, uri: Uri, id: String): String? {
+private fun savePickedImage(context: Context, uri: Uri, id: String): String {
     val dir = File(context.filesDir, "photos").apply { mkdirs() }
     val out = File(dir, "${id}_${System.currentTimeMillis()}.jpg")
-    val resolver = context.contentResolver
-    return try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        val largest = maxOf(bounds.outWidth, bounds.outHeight)
-        while (largest / sample > 1600) sample *= 2
-        val decoded = resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: return null
-        val rotated = rotateByExif(context, uri, decoded)
-        try {
-            out.outputStream().use { stream ->
-                if (!rotated.compress(Bitmap.CompressFormat.JPEG, 88, stream)) throw IllegalStateException("Compression failed")
+    val bitmap = decodeImageForImport(context, uri)
+        ?: throw IllegalStateException("Unsupported or unreadable image")
+    try {
+        out.outputStream().use { stream ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
+                throw IllegalStateException("Compression failed")
             }
-        } finally {
-            if (rotated !== decoded) rotated.recycle()
-            decoded.recycle()
         }
-        out.absolutePath
     } catch (e: Exception) {
         out.delete()
-        null
+        throw e
+    } finally {
+        bitmap.recycle()
     }
+    return out.absolutePath
+}
+
+private fun decodeImageForImport(context: Context, uri: Uri): Bitmap? {
+    val resolver = context.contentResolver
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val source = ImageDecoder.createSource(resolver, uri)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val width = info.size.width
+            val height = info.size.height
+            val largest = maxOf(width, height)
+            if (largest > 1600) {
+                val scale = 1600f / largest
+                decoder.setTargetSize(
+                    (width * scale).coerceAtLeast(1f).toInt(),
+                    (height * scale).coerceAtLeast(1f).toInt()
+                )
+            }
+            decoder.isMutableRequired = false
+        }
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    val largest = maxOf(bounds.outWidth, bounds.outHeight)
+    while (largest / sample > 1600) sample *= 2
+    val decoded = resolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
+    val rotated = rotateByExif(context, uri, decoded)
+    if (rotated !== decoded) decoded.recycle()
+    return rotated
 }
 
 private fun rotateByExif(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {

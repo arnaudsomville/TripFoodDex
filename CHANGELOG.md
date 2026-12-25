@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+- Made gallery photo import more robust with the system GetContent picker, ImageDecoder (handles HEIC/EXIF orientation on Android 9+) and a clear error toast if an image cannot be imported.
+- Show the installed app version in the header and profile screen, and confirm successful photo imports with a toast.
+
 ## 0.7.0
 - Added real food and drink photographs for all 498 catalogue entries (487 unique offline images sourced from Wikimedia Commons / Wikipedia).
 - Replaced the nine generated Peru images with real photographs.
