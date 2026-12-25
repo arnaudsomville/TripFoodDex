@@ -9,14 +9,15 @@ TripFoodDex is an offline-first Android food-travel collection app. The visual l
 ## Included functionality
 
 - Native Kotlin + Jetpack Compose application.
-- Offline catalogue with 115 specialties across 13 countries, including 69 Portuguese entries.
+- Offline catalogue with 498 specialties across 13 countries, including 69 Portuguese entries.
 - Search and category filters.
 - Street-find (`SF`) marker.
 - Suggested editorial price ceiling, paid price and tasting notes.
 - Camera capture stored in app-private storage, linked to a specialty.
 - Local persistence using SharedPreferences.
 - Collection and country progress screen.
-- Nine generated food-photo assets for the Peru collection; the expanded Portugal entries currently use emoji placeholders.
+- Real food photography for every catalogue entry (498 specialties, 487 unique image files) sourced from Wikimedia Commons with licence attribution in `assets/ASSET_SOURCES.md` and packed for offline use.
+- Photo credits also bundled inside the APK (`assets/PHOTO_CREDITS.txt`, generated from `data/photo_sources.json`).
 
 ## Portugal catalogue coverage
 
@@ -60,7 +61,7 @@ The workflow uses a hosted Ubuntu runner, JDK 17, Android SDK 35 and Gradle 8.9.
 
 ## Important limitations / production work remaining
 
-1. **Images:** only the nine Peru entries have generated food photos. Finland, Italy and the remaining countries use emoji placeholders. Replace/add images with properly licensed photography before a public release.
+1. **Images:** all 498 entries now have real Wikimedia Commons photos. They are free/open-licensed (mostly CC BY / CC BY-SA) and require the bundled attribution; verify any share-alike obligations before a public store release.
 2. **Prices:** all price ceilings are rough editorial starter values, not verified live prices. Every country now uses its local currency symbol (€, ¥, MX$, S/, ₺, ₹, ฿ or ₩). The ceilings still require local verification and regional calibration before a public release.
 3. **Persistence:** user data is currently stored in SharedPreferences. A production release should migrate to Room, add export/import and robust photo lifecycle management.
 4. **Photo capture:** camera intent capture is implemented; add tests on a range of OEM camera apps and handle interrupted capture / disk cleanup.

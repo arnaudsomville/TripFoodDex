@@ -32,6 +32,10 @@ class CatalogIntegrityTest {
         }
     }
 
+    @Test fun everySpecialtyHasArtwork() {
+        assertTrue("Every specialty should have bundled artwork", foods.all { it.artwork != null })
+    }
+
     @Test fun localCurrenciesArePresent() {
         val currencies = foods.associate { it.country to it.currency }
         assertEquals("€", currencies["Portugal"])

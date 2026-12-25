@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+- Added real food and drink photographs for all 498 catalogue entries (487 unique offline images sourced from Wikimedia Commons / Wikipedia).
+- Replaced the nine generated Peru images with real photographs.
+- Added per-image author, licence and source metadata: `assets/ASSET_SOURCES.md`, `data/photo_sources.json` and in-APK `PHOTO_CREDITS.txt`.
+- Added unit-test coverage that every catalogue entry has artwork.
+
 ## 0.6.1
 - Added gallery photo selection (system photo picker) with downscaling and automatic EXIF rotation.
 - Improved readability: larger text, stronger contrast, clearer cards/navigation/dialog and system-bar insets handling.
