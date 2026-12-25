@@ -28,7 +28,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    testOptions { unitTests.returnDefaultValues = true }
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
