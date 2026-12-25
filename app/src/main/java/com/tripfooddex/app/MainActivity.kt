@@ -1,12 +1,17 @@
 package com.tripfooddex.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -22,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -29,11 +35,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-private val Navy = Color(0xFF101722)
-private val Panel = Color(0xFF1B2635)
-private val Yellow = Color(0xFFFFD34E)
-private val Mint = Color(0xFF5DE0B5)
-private val Muted = Color(0xFF9BAABD)
+private val Navy = Color(0xFF0B121B)
+private val Panel = Color(0xFF1D2A3B)
+private val PanelHigh = Color(0xFF28384D)
+private val TopBar = Color(0xFF162131)
+private val Yellow = Color(0xFFFFD84D)
+private val Mint = Color(0xFF6AF0C4)
+private val Muted = Color(0xFFC2CEDD)
+private val Outline = Color(0xFF52657C)
 
  data class Food(val id:String,val name:String,val country:String,val flag:String,val category:String,val emoji:String,val desc:String,val maxPrice:Double,val currency:String="€",val sf:Boolean=false,val artwork:Int?=null)
 internal val foods = listOf(
@@ -538,117 +547,521 @@ internal val foods = listOf(
 )
 
 class MainActivity : ComponentActivity() {
- override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { TripFoodDexApp() } }
-}
-
-@Composable fun TripFoodDexApp() {
- val context = LocalContext.current
- val prefs = remember { context.getSharedPreferences("tripfooddex", Context.MODE_PRIVATE) }
- val caught = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("caught", emptySet()) ?: emptySet()) } }
- val photos = remember { mutableStateMapOf<String,String>().apply { val j=JSONObject(prefs.getString("photos","{}") ?: "{}"); j.keys().forEach { k -> put(k,j.optString(k)) } } }
- val paid = remember { mutableStateMapOf<String,String>().apply { val j=JSONObject(prefs.getString("paid","{}") ?: "{}"); j.keys().forEach { k -> put(k,j.optString(k)) } } }
- val notes = remember { mutableStateMapOf<String,String>().apply { val j=JSONObject(prefs.getString("notes","{}") ?: "{}"); j.keys().forEach { k -> put(k,j.optString(k)) } } }
- var tab by remember { mutableStateOf(0) }
- var search by remember { mutableStateOf("") }
- var category by remember { mutableStateOf("All") }
- var selected by remember { mutableStateOf<Food?>(null) }
- var priceText by remember { mutableStateOf("") }
- var note by remember { mutableStateOf("") }
- var photoTarget by remember { mutableStateOf<String?>(null) }
- var photoPath by remember { mutableStateOf<String?>(null) }
- val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-   val id=photoTarget
-   if(ok && id!=null && photoPath!=null) { photos[id]=photoPath!!; if (id !in caught) caught.add(id); prefs.edit().putStringSet("caught",caught.toSet()).putString("photos",JSONObject(photos.toMap()).toString()).apply() }
- }
- val visible = foods.filter { f -> (tab!=1 || f.id in caught) && (tab!=2 || f.id !in caught) && (category=="All" || f.category==category) && (search.isBlank() || f.name.contains(search,true) || f.country.contains(search,true)) }
- MaterialTheme(colorScheme=darkColorScheme(primary=Yellow,background=Navy,surface=Panel,onSurface=Color.White)) {
-  Box(Modifier.fillMaxSize().background(Navy)) {
-   Column(Modifier.fillMaxSize()) {
-    Header(caught.size)
-    if(tab==0 || tab==1 || tab==2) {
-     OutlinedTextField(search,{search=it},Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp),placeholder={Text("Search a dish or country…",color=Muted)},leadingIcon={Icon(Icons.Default.Search,null,tint=Muted)},singleLine=true,shape=RoundedCornerShape(14.dp),colors=fieldColors())
-     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) { listOf("All","Street food","Petiscos","Tapas","Aperitivo","Meze","Izakaya","Main dish","Dessert","Drink","Snack","Charcuterie","Cheese").forEach { c -> FilterChip(selected=category==c,onClick={category=c},label={Text(c)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Yellow,selectedLabelColor=Navy)) } }
-     Row(Modifier.fillMaxWidth().padding(horizontal=18.dp, vertical=10.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-      Column { Text(if(tab==1) "YOUR COLLECTION" else if(tab==2) "STILL TO DISCOVER" else "GLOBAL FOOD DEX",color=Yellow,fontWeight=FontWeight.Black,letterSpacing=1.5.sp,fontSize=12.sp); Text("${visible.size} discoveries",color=Muted,fontSize=12.sp) }
-      Text("${caught.size}/${foods.size} caught",color=Mint,fontWeight=FontWeight.Bold,fontSize=12.sp)
-     }
-     LazyVerticalGrid(columns=GridCells.Fixed(2),contentPadding=PaddingValues(start=14.dp,end=14.dp,bottom=100.dp),horizontalArrangement=Arrangement.spacedBy(11.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
-      items(visible) { food -> FoodCard(food,food.id in caught,photos[food.id]) { selected=food; priceText=paid[food.id] ?: ""; note=notes[food.id] ?: "" } }
-     }
-    } else StatsScreen(caught,photos)
-   }
-   NavigationBar(Modifier.align(Alignment.BottomCenter),tab) { tab=it }
-  }
-  selected?.let { food ->
-   AlertDialog(onDismissRequest={selected=null},containerColor=Panel,title={Text("${food.flag}  ${food.name}",fontWeight=FontWeight.ExtraBold)},text={
-    Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
-     food.artwork?.let { Image(painterResource(it),contentDescription=food.name,modifier=Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop) }
-     Text("${food.country.uppercase()}  •  ${food.category.uppercase()}" ,color=Yellow,fontSize=11.sp,fontWeight=FontWeight.Bold)
-     Text(food.desc,color=Color.White)
-     if(food.sf) Text("⚡ STREET FIND  •  Try it when you spot it",color=Mint,fontWeight=FontWeight.Bold,fontSize=12.sp)
-     Text("Price ceiling: ${food.maxPrice} ${food.currency}",color=Yellow,fontWeight=FontWeight.Bold)
-     OutlinedTextField(priceText,{priceText=it},label={Text("Price paid")},singleLine=true,colors=fieldColors())
-     OutlinedTextField(note,{note=it},label={Text("Your tasting note")},colors=fieldColors())
-     photos[food.id]?.let { p -> LocalPhoto(p, "Your ${food.name} tasting photo", Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(10.dp))); Text("📸 Personal tasting photo saved",color=Mint) }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { TripFoodDexApp() }
     }
-   },confirmButton={
-    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-     TextButton(onClick={ val dir=File(context.filesDir,"photos").apply{mkdirs()}; val f=File(dir,"${food.id}_${System.currentTimeMillis()}.jpg"); photoTarget=food.id; photoPath=f.absolutePath; camera.launch(androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".provider",f)); selected=null }) { Icon(Icons.Default.CameraAlt,null); Text("PHOTO") }
-     Button(onClick={ if (food.id !in caught) caught.add(food.id); paid[food.id]=priceText; notes[food.id]=note; prefs.edit().putStringSet("caught",caught.toSet()).putString("photos",JSONObject(photos.toMap()).toString()).putString("paid",JSONObject(paid.toMap()).toString()).putString("notes",JSONObject(notes.toMap()).toString()).apply(); selected=null },colors=ButtonDefaults.buttonColors(containerColor=Yellow,contentColor=Navy)) { Text("CAUGHT!") }
+}
+
+@Composable
+fun TripFoodDexApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("tripfooddex", Context.MODE_PRIVATE) }
+    val caught = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("caught", emptySet()) ?: emptySet()) } }
+    val photos = remember { mutableStateMapOf<String, String>().apply { val j = JSONObject(prefs.getString("photos", "{}") ?: "{}"); j.keys().forEach { k -> put(k, j.optString(k)) } } }
+    val paid = remember { mutableStateMapOf<String, String>().apply { val j = JSONObject(prefs.getString("paid", "{}") ?: "{}"); j.keys().forEach { k -> put(k, j.optString(k)) } } }
+    val notes = remember { mutableStateMapOf<String, String>().apply { val j = JSONObject(prefs.getString("notes", "{}") ?: "{}"); j.keys().forEach { k -> put(k, j.optString(k)) } } }
+    var tab by remember { mutableStateOf(0) }
+    var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    var selected by remember { mutableStateOf<Food?>(null) }
+    var priceText by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var photoTarget by remember { mutableStateOf<String?>(null) }
+    var photoPath by remember { mutableStateOf<String?>(null) }
+
+    fun savePhoto(id: String, path: String) {
+        photos[id] = path
+        if (id !in caught) caught.add(id)
+        prefs.edit()
+            .putStringSet("caught", caught.toSet())
+            .putString("photos", JSONObject(photos.toMap()).toString())
+            .apply()
     }
-   },dismissButton={TextButton(onClick={selected=null}){Text("CLOSE")}})
-  }
- }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val id = photoTarget
+        val path = photoPath
+        if (ok && id != null && path != null) savePhoto(id, path)
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val id = photoTarget
+        if (uri != null && id != null) {
+            val saved = runCatching { savePickedImage(context, uri, id) }.getOrNull()
+            if (saved != null) savePhoto(id, saved)
+            else Toast.makeText(context, "Could not import photo", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val visible = foods.filter { f ->
+        (tab != 1 || f.id in caught) &&
+            (tab != 2 || f.id !in caught) &&
+            (category == "All" || f.category == category) &&
+            (search.isBlank() || f.name.contains(search, true) || f.country.contains(search, true))
+    }
+    val categories = listOf("All", "Street food", "Petiscos", "Tapas", "Aperitivo", "Meze", "Izakaya", "Main dish", "Dessert", "Drink", "Snack", "Charcuterie", "Cheese")
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Yellow,
+            background = Navy,
+            surface = Panel,
+            onSurface = Color.White,
+            surfaceVariant = PanelHigh,
+            onSurfaceVariant = Muted
+        )
+    ) {
+        Box(Modifier.fillMaxSize().background(Navy)) {
+            Column(Modifier.fillMaxSize()) {
+                Header(caught.size)
+                if (tab == 0 || tab == 1 || tab == 2) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = { Text("Search a dish or country…", color = Muted, fontSize = 15.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(22.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                        colors = fieldColors()
+                    )
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        categories.forEach { c ->
+                            FilterChip(
+                                selected = category == c,
+                                onClick = { category = c },
+                                label = { Text(c, fontSize = 14.sp, fontWeight = if (category == c) FontWeight.Bold else FontWeight.Medium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = Panel,
+                                    labelColor = Color.White,
+                                    selectedContainerColor = Yellow,
+                                    selectedLabelColor = Navy
+                                )
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (tab == 1) "YOUR COLLECTION" else if (tab == 2) "STILL TO DISCOVER" else "GLOBAL FOOD DEX",
+                                color = Yellow,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.4.sp,
+                                fontSize = 13.sp
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text("${visible.size} discoveries", color = Muted, fontSize = 13.sp)
+                        }
+                        Text("${caught.size}/${foods.size} caught", color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(visible) { food ->
+                            FoodCard(food, food.id in caught, photos[food.id]) {
+                                selected = food
+                                priceText = paid[food.id] ?: ""
+                                note = notes[food.id] ?: ""
+                            }
+                        }
+                    }
+                } else {
+                    StatsScreen(caught, photos)
+                }
+            }
+            NavigationBar(Modifier.align(Alignment.BottomCenter), tab) { tab = it }
+        }
+
+        selected?.let { food ->
+            AlertDialog(
+                onDismissRequest = { selected = null },
+                containerColor = Panel,
+                title = {
+                    Text("${food.flag}  ${food.name}", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 25.sp)
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        food.artwork?.let {
+                            Image(
+                                painterResource(it),
+                                contentDescription = food.name,
+                                modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(14.dp)),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
+                        }
+                        Text(
+                            "${food.country.uppercase()}  •  ${food.category.uppercase()}",
+                            color = Yellow,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Text(food.desc, color = Color.White, fontSize = 15.sp, lineHeight = 21.sp)
+                        if (food.sf) Text("⚡ STREET FIND  •  Try it when you spot it", color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Price ceiling: ${food.maxPrice} ${food.currency}", color = Yellow, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        OutlinedTextField(
+                            priceText,
+                            { priceText = it },
+                            label = { Text("Price paid", fontSize = 14.sp) },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors()
+                        )
+                        OutlinedTextField(
+                            note,
+                            { note = it },
+                            label = { Text("Your tasting note", fontSize = 14.sp) },
+                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors()
+                        )
+                        photos[food.id]?.let { p ->
+                            LocalPhoto(
+                                p,
+                                "Your ${food.name} tasting photo",
+                                Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp))
+                            )
+                            Text("📸 Personal tasting photo saved", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val dir = File(context.filesDir, "photos").apply { mkdirs() }
+                                    val f = File(dir, "${food.id}_${System.currentTimeMillis()}.jpg")
+                                    photoTarget = food.id
+                                    photoPath = f.absolutePath
+                                    camera.launch(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", f))
+                                    selected = null
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = BorderStroke(1.dp, Outline)
+                            ) {
+                                Icon(Icons.Default.CameraAlt, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Camera", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    photoTarget = food.id
+                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    selected = null
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = BorderStroke(1.dp, Outline)
+                            ) {
+                                Icon(Icons.Default.PhotoLibrary, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Gallery", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (food.id !in caught) caught.add(food.id)
+                            paid[food.id] = priceText
+                            notes[food.id] = note
+                            prefs.edit()
+                                .putStringSet("caught", caught.toSet())
+                                .putString("photos", JSONObject(photos.toMap()).toString())
+                                .putString("paid", JSONObject(paid.toMap()).toString())
+                                .putString("notes", JSONObject(notes.toMap()).toString())
+                                .apply()
+                            selected = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Yellow, contentColor = Navy)
+                    ) {
+                        Text("CAUGHT!", fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 6.dp))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selected = null }) {
+                        Text("CLOSE", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+    }
 }
 
-@Composable private fun LocalPhoto(path:String, description:String, modifier:Modifier=Modifier) {
- val bitmap = remember(path) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
- if (bitmap != null) Image(bitmap=bitmap,contentDescription=description,modifier=modifier,contentScale=androidx.compose.ui.layout.ContentScale.Crop)
- else Box(modifier.background(Panel),contentAlignment=Alignment.Center) { Icon(Icons.Default.BrokenImage,contentDescription="Photo unavailable",tint=Muted) }
+@Composable
+private fun LocalPhoto(path: String, description: String, modifier: Modifier = Modifier) {
+    val bitmap = remember(path) { runCatching { decodeSampledBitmap(path)?.asImageBitmap() }.getOrNull() }
+    if (bitmap != null) {
+        Image(bitmap = bitmap, contentDescription = description, modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    } else {
+        Box(modifier.background(PanelHigh), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.BrokenImage, contentDescription = "Photo unavailable", tint = Muted, modifier = Modifier.size(32.dp))
+        }
+    }
 }
 
-@Composable private fun Header(count:Int) {
- Row(Modifier.fillMaxWidth().background(Color(0xFF202C3C)).padding(horizontal=18.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-  Image(painterResource(R.drawable.tripfooddex_carnet_explorer),contentDescription="TripFoodDex Carnet Explorer",modifier=Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-  Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("TRIPFOODDEX",fontWeight=FontWeight.Black,fontSize=19.sp,letterSpacing=1.4.sp); Text("Your food discovery journal",color=Muted,fontSize=11.sp) }
-  Column(horizontalAlignment=Alignment.End) { Text("DEX LV. ${1+count/5}",color=Yellow,fontWeight=FontWeight.ExtraBold,fontSize=12.sp); Text("$count captured",color=Muted,fontSize=10.sp) }
- }
+@Composable
+private fun Header(count: Int) {
+    Row(
+        Modifier.fillMaxWidth().background(TopBar).statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painterResource(R.drawable.tripfooddex_carnet_explorer),
+            contentDescription = "TripFoodDex Carnet Explorer",
+            modifier = Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("TRIPFOODDEX", fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 1.2.sp, color = Color.White)
+            Text("Your food discovery journal", color = Muted, fontSize = 13.sp)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("DEX LV. ${1 + count / 5}", color = Yellow, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            Text("$count captured", color = Muted, fontSize = 12.sp)
+        }
+    }
 }
-@Composable private fun FoodCard(f:Food,caught:Boolean,photo:String?,onClick:()->Unit) {
- Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onClick).border(1.dp,if(caught) Mint.copy(.55f) else Color.White.copy(.06f),RoundedCornerShape(18.dp))) {
-  Box(Modifier.fillMaxWidth().height(116.dp).background(Brush.linearGradient(listOf(Color(0xFF34445A),Color(0xFF202A39)))),contentAlignment=Alignment.Center) {
-   when { photo != null -> LocalPhoto(photo, f.name, Modifier.fillMaxSize()); f.artwork != null -> Image(painterResource(f.artwork),contentDescription=f.name,modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop); else -> Text(f.emoji,fontSize=53.sp) }
-   Text(f.flag,Modifier.align(Alignment.TopStart).padding(9.dp),fontSize=18.sp)
-   if(caught) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Mint).padding(5.dp)) { Icon(Icons.Default.Check,null,Modifier.size(14.dp),tint=Navy) }
-   if(f.sf) Box(Modifier.align(Alignment.BottomStart).padding(7.dp).clip(RoundedCornerShape(6.dp)).background(Yellow).padding(horizontal=7.dp,vertical=3.dp)) { Text("SF",color=Navy,fontWeight=FontWeight.Black,fontSize=9.sp) }
-  }
-  Column(Modifier.padding(10.dp)) {
-   Text(f.name,fontWeight=FontWeight.Bold,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-   Text(f.country,color=Muted,fontSize=11.sp)
-   Spacer(Modifier.height(7.dp))
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) { Text("≤ ${f.maxPrice}${f.currency}",color=Yellow,fontWeight=FontWeight.Bold,fontSize=11.sp); Text(if(caught) "CAUGHT" else "DISCOVER",color=if(caught) Mint else Muted,fontWeight=FontWeight.Bold,fontSize=9.sp) }
-  }
- }
+
+@Composable
+private fun FoodCard(f: Food, caught: Boolean, photo: String?, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Panel)
+            .clickable(onClick = onClick)
+            .border(1.2.dp, if (caught) Mint.copy(alpha = 0.7f) else Outline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(128.dp).background(Brush.linearGradient(listOf(PanelHigh, Color(0xFF223044)))),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                photo != null -> LocalPhoto(photo, f.name, Modifier.fillMaxSize())
+                f.artwork != null -> Image(
+                    painterResource(f.artwork),
+                    contentDescription = f.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+                else -> Text(f.emoji, fontSize = 56.sp)
+            }
+            Text(f.flag, Modifier.align(Alignment.TopStart).padding(10.dp), fontSize = 20.sp)
+            if (caught) {
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Mint).padding(5.dp)) {
+                    Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = Navy)
+                }
+            }
+            if (f.sf) {
+                Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Yellow).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text("SF", color = Navy, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                }
+            }
+        }
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                f.name,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = Color.White
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(f.country, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("≤ ${f.maxPrice}${f.currency}", color = Yellow, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    if (caught) "CAUGHT" else "DISCOVER",
+                    color = if (caught) Mint else Muted,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.5.sp
+                )
+            }
+        }
+    }
 }
-@Composable private fun NavigationBar(modifier:Modifier,tab:Int,onSelect:(Int)->Unit) {
- Row(modifier.fillMaxWidth().background(Color(0xFF202C3C)).padding(vertical=8.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-  listOf(Triple(Icons.Default.Explore,"Explore",0),Triple(Icons.Default.CollectionsBookmark,"My Dex",1),Triple(Icons.Default.Radar,"To find",2),Triple(Icons.Default.BarChart,"Stats",3)).forEach { (ic,label,index) ->
-   Column(Modifier.clickable{onSelect(index)}.padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally) { Icon(ic,null,tint=if(tab==index) Yellow else Muted); Text(label,color=if(tab==index) Yellow else Muted,fontSize=10.sp,fontWeight=if(tab==index) FontWeight.Bold else FontWeight.Normal) }
-  }
- }
+
+@Composable
+private fun NavigationBar(modifier: Modifier, tab: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier.fillMaxWidth().background(TopBar).navigationBarsPadding().padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(
+            Triple(Icons.Default.Explore, "Explore", 0),
+            Triple(Icons.Default.CollectionsBookmark, "My Dex", 1),
+            Triple(Icons.Default.Radar, "To find", 2),
+            Triple(Icons.Default.BarChart, "Stats", 3)
+        ).forEach { (ic, label, index) ->
+            val active = tab == index
+            Column(
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (active) PanelHigh else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(ic, null, tint = if (active) Yellow else Muted, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    label,
+                    color = if (active) Yellow else Muted,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+    }
 }
-@Composable private fun StatsScreen(caught:List<String>,photos:Map<String,String>) {
- val countries=foods.map{it.country}.distinct().sorted()
- Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-  Text("TRAINER PROFILE",color=Yellow,fontWeight=FontWeight.Black,letterSpacing=1.5.sp)
-  Text("Your taste adventure",fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
-  Spacer(Modifier.height(18.dp))
-  Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { StatBox("CAPTURED","${caught.size}",Modifier.weight(1f)); StatBox("COUNTRIES","${foods.filter{it.id in caught}.map{it.country}.distinct().size}",Modifier.weight(1f)); StatBox("REMAINING","${foods.size-caught.size}",Modifier.weight(1f)) }
-  Spacer(Modifier.height(24.dp)); Text("COUNTRY PROGRESS",fontWeight=FontWeight.Bold,color=Yellow)
-  countries.forEach { c -> val list=foods.filter{it.country==c}; val n=list.count{it.id in caught}; Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("${list.first().flag}  $c");Text("$n/${list.size}",color=Muted)}; LinearProgressIndicator(progress={n.toFloat()/list.size},Modifier.fillMaxWidth().padding(top=5.dp).height(6.dp).clip(CircleShape),color=Mint,trackColor=Panel) } }
-  Spacer(Modifier.height(18.dp)); Text("A good trip leaves crumbs and memories.",color=Muted)
- }
+
+@Composable
+private fun StatsScreen(caught: List<String>, photos: Map<String, String>) {
+    val countries = foods.map { it.country }.distinct().sorted()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 130.dp)
+    ) {
+        Text("TRAINER PROFILE", color = Yellow, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, fontSize = 13.sp)
+        Spacer(Modifier.height(4.dp))
+        Text("Your taste adventure", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatBox("CAPTURED", "${caught.size}", Modifier.weight(1f))
+            StatBox("COUNTRIES", "${foods.filter { it.id in caught }.map { it.country }.distinct().size}", Modifier.weight(1f))
+            StatBox("REMAINING", "${foods.size - caught.size}", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("COUNTRY PROGRESS", fontWeight = FontWeight.Bold, color = Yellow, fontSize = 14.sp, letterSpacing = 1.sp)
+        Spacer(Modifier.height(4.dp))
+        countries.forEach { c ->
+            val list = foods.filter { it.country == c }
+            val n = list.count { it.id in caught }
+            Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("${list.first().flag}  $c", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                    Text("$n/${list.size}", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                LinearProgressIndicator(
+                    progress = { n.toFloat() / list.size },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(CircleShape),
+                    color = Mint,
+                    trackColor = PanelHigh
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("A good trip leaves crumbs and memories.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
+    }
 }
-@Composable private fun StatBox(label:String,value:String,modifier:Modifier) { Column(modifier.clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp)) { Text(label,color=Muted,fontSize=9.sp,fontWeight=FontWeight.Bold); Text(value,color=Yellow,fontSize=25.sp,fontWeight=FontWeight.Black) } }
-@Composable private fun fieldColors()=OutlinedTextFieldDefaults.colors(focusedBorderColor=Yellow,unfocusedBorderColor=Color(0xFF465365),focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedLabelColor=Yellow,unfocusedLabelColor=Muted,cursorColor=Yellow)
-private fun pendingPath(context:Context,id:String):String { val dir=File(context.filesDir,"photos");dir.mkdirs(); return File(dir,"$id.jpg").absolutePath }
+
+@Composable
+private fun StatBox(label: String, value: String, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Panel)
+            .border(1.dp, Outline.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .padding(12.dp)
+    ) {
+        Text(label, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = Yellow, fontSize = 28.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Yellow,
+    unfocusedBorderColor = Outline,
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+    focusedLabelColor = Yellow,
+    unfocusedLabelColor = Muted,
+    cursorColor = Yellow,
+    focusedPlaceholderColor = Muted,
+    unfocusedPlaceholderColor = Muted
+)
+
+private fun decodeSampledBitmap(path: String, maxDim: Int = 1200): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    val largest = maxOf(bounds.outWidth, bounds.outHeight)
+    while (largest / sample > maxDim) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeFile(path, opts)
+}
+
+private fun savePickedImage(context: Context, uri: Uri, id: String): String? {
+    val dir = File(context.filesDir, "photos").apply { mkdirs() }
+    val out = File(dir, "${id}_${System.currentTimeMillis()}.jpg")
+    val resolver = context.contentResolver
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largest / sample > 1600) sample *= 2
+        val decoded = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+        val rotated = rotateByExif(context, uri, decoded)
+        try {
+            out.outputStream().use { stream ->
+                if (!rotated.compress(Bitmap.CompressFormat.JPEG, 88, stream)) throw IllegalStateException("Compression failed")
+            }
+        } finally {
+            if (rotated !== decoded) rotated.recycle()
+            decoded.recycle()
+        }
+        out.absolutePath
+    } catch (e: Exception) {
+        out.delete()
+        null
+    }
+}
+
+private fun rotateByExif(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
+    val orientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.postScale(-1f, 1f) }
+        else -> return bitmap
+    }
+    return runCatching { Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true) }.getOrDefault(bitmap)
+}
