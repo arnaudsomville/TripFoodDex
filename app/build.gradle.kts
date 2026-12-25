@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val ciKeystorePath: String? = System.getenv("TRIPFOODDEX_KEYSTORE")
+
 android {
     namespace = "com.tripfooddex.app"
     compileSdk = 35
@@ -11,8 +13,8 @@ android {
         applicationId = "com.tripfooddex.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.6.1"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -20,12 +22,27 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        if (!ciKeystorePath.isNullOrBlank()) {
+            create("ci") {
+                storeFile = file(ciKeystorePath)
+                storePassword = System.getenv("TRIPFOODDEX_STORE_PASSWORD")
+                keyAlias = System.getenv("TRIPFOODDEX_KEY_ALIAS")
+                keyPassword = System.getenv("TRIPFOODDEX_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
-        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("ci")?.let { signingConfig = it }
         }
     }
     testOptions { unitTests.isReturnDefaultValues = true }

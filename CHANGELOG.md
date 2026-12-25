@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+- Added gallery photo selection (system photo picker) with downscaling and automatic EXIF rotation.
+- Improved readability: larger text, stronger contrast, clearer cards/navigation/dialog and system-bar insets handling.
+- CI builds now use a persistent signing key stored in GitHub Actions secrets, so local data (collection, prices, notes and photos) is preserved across app updates.
+
 ## 0.6.0
 - Adopted the Carnet Explorer visual identity: illustrated red field journal, culinary discovery pages and world map.
 - Replaced the Android launcher icon and in-app header mark with the new TripFoodDex artwork.
