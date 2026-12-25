@@ -1,0 +1,129 @@
+{
+  "total": 498,
+  "countries": 13,
+  "counts": {
+    "Portugal": 69,
+    "Finland": 39,
+    "France": 35,
+    "Greece": 35,
+    "India": 35,
+    "Italy": 43,
+    "Japan": 34,
+    "Mexico": 36,
+    "Peru": 35,
+    "South Korea": 34,
+    "Spain": 35,
+    "Thailand": 33,
+    "Türkiye": 35
+  },
+  "category_counts": {
+    "Finland": {
+      "Cheese": 3,
+      "Drink": 6,
+      "Snack": 8,
+      "Street food": 6,
+      "Main dish": 9,
+      "Dessert": 6,
+      "Charcuterie": 1
+    },
+    "France": {
+      "Main dish": 8,
+      "Cheese": 4,
+      "Drink": 6,
+      "Dessert": 5,
+      "Street food": 5,
+      "Snack": 3,
+      "Charcuterie": 4
+    },
+    "Greece": {
+      "Dessert": 5,
+      "Meze": 8,
+      "Main dish": 6,
+      "Cheese": 3,
+      "Drink": 6,
+      "Street food": 7
+    },
+    "India": {
+      "Street food": 9,
+      "Snack": 7,
+      "Main dish": 8,
+      "Drink": 6,
+      "Dessert": 5
+    },
+    "Italy": {
+      "Drink": 6,
+      "Main dish": 8,
+      "Street food": 13,
+      "Charcuterie": 4,
+      "Aperitivo": 3,
+      "Dessert": 6,
+      "Cheese": 3
+    },
+    "Japan": {
+      "Izakaya": 8,
+      "Dessert": 6,
+      "Drink": 6,
+      "Street food": 7,
+      "Main dish": 7
+    },
+    "Mexico": {
+      "Drink": 6,
+      "Main dish": 7,
+      "Dessert": 5,
+      "Snack": 5,
+      "Street food": 11,
+      "Cheese": 2
+    },
+    "Peru": {
+      "Main dish": 10,
+      "Dessert": 6,
+      "Street food": 4,
+      "Snack": 8,
+      "Drink": 7
+    },
+    "Portugal": {
+      "Drink": 14,
+      "Charcuterie": 4,
+      "Petiscos": 13,
+      "Main dish": 11,
+      "Dessert": 13,
+      "Street food": 7,
+      "Snack": 4,
+      "Cheese": 3
+    },
+    "South Korea": {
+      "Drink": 6,
+      "Snack": 6,
+      "Main dish": 11,
+      "Dessert": 4,
+      "Street food": 7
+    },
+    "Spain": {
+      "Street food": 1,
+      "Tapas": 11,
+      "Cheese": 3,
+      "Drink": 6,
+      "Charcuterie": 3,
+      "Dessert": 5,
+      "Main dish": 6
+    },
+    "Thailand": {
+      "Main dish": 8,
+      "Drink": 7,
+      "Street food": 10,
+      "Dessert": 4,
+      "Snack": 4
+    },
+    "Türkiye": {
+      "Meze": 4,
+      "Main dish": 7,
+      "Drink": 5,
+      "Dessert": 5,
+      "Street food": 10,
+      "Cheese": 2,
+      "Charcuterie": 2
+    }
+  },
+  "duplicate_ids": 0,
+  "missing_required_fields": 0
+}
